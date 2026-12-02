@@ -73,7 +73,7 @@ export async function getCroppedImg(imageSrc, pixelCrop, rotation = 0) {
         return;
       }
       resolve(blob);
-    }, "image/jpeg", 0.95);
+    }, "image/webp", 0.92);
   });
 }
 

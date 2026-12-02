@@ -6,6 +6,53 @@ import { Oval } from "react-loader-spinner";
 import fallbackImg from "../../assets/maitriPOS ICON 2.jpg";
 import Footer from "../footer/Footer";
 
+const compressImageToWebp = (file, maxDimension = 1200, quality = 0.85) =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      let { width, height } = img;
+
+      if (width > maxDimension || height > maxDimension) {
+        if (width > height) {
+          height = Math.round((height * maxDimension) / width);
+          width = maxDimension;
+        } else {
+          width = Math.round((width * maxDimension) / height);
+          height = maxDimension;
+        }
+      }
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, width, height);
+
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            reject(new Error("Failed to compress image"));
+            return;
+          }
+          const baseName = file.name.replace(/\.[^/.]+$/, "") || "item-image";
+          resolve(new File([blob], `${baseName}.webp`, { type: "image/webp" }));
+        },
+        "image/webp",
+        quality
+      );
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("Failed to load image"));
+    };
+
+    img.src = objectUrl;
+  });
+
 const ManageItems = () => {
   const navigate = useNavigate();
   const [storeId, setStoreId] = useState(null);
@@ -287,14 +334,20 @@ const ManageItems = () => {
                       id="itemImg"
                       accept="image/*"
                       hidden
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const file = e.target.files[0];
                         if (file) {
-                          setImageFile(file);
-                          setImagePreview(URL.createObjectURL(file));
-                          // If editing, we update immediately. If creating, we wait for handleAction.
-                          if (isEditMode) {
-                            handleImageUpdate(file);
+                          try {
+                            const webpFile = await compressImageToWebp(file);
+                            setImageFile(webpFile);
+                            setImagePreview(URL.createObjectURL(webpFile));
+                            // If editing, we update immediately. If creating, we wait for handleAction.
+                            if (isEditMode) {
+                              handleImageUpdate(webpFile);
+                            }
+                          } catch (err) {
+                            console.error("Image compression failed:", err);
+                            showMsg("Could not process image", true);
                           }
                         }
                       }}

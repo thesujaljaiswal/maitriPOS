@@ -6,6 +6,7 @@ import React, {
   memo,
   useMemo,
 } from "react";
+import { createPortal } from "react-dom";
 import logoFallback from "../../assets/maitriPOS ICON 2.jpg";
 import "./style.css";
 import { Oval } from "react-loader-spinner";
@@ -198,17 +199,81 @@ const ItemSheet = ({ item, onClose }) => {
     };
   }, []);
 
-  return (
+  const [dragY, setDragY] = useState(0);
+  const [isClosing, setIsClosing] = useState(false);
+  const touchStartY = useRef(0);
+  const sheetRef = useRef(null);
+
+  const triggerClose = useCallback(() => {
+    if (isClosing) return;
+    setIsClosing(true);
+    setTimeout(() => {
+      onClose();
+    }, 260);
+  }, [isClosing, onClose]);
+
+  const handleTouchStart = (e) => {
+    touchStartY.current = e.touches[0].clientY;
+  };
+
+  const handleTouchMove = (e) => {
+    const delta = Math.max(0, e.touches[0].clientY - touchStartY.current);
+    setDragY(delta);
+  };
+
+  const handleTouchEnd = () => {
+    const sheetHeight = sheetRef.current?.offsetHeight || 400;
+    if (dragY > sheetHeight * 0.5) {
+      triggerClose();
+    } else {
+      setDragY(0);
+    }
+  };
+
+  return createPortal(
     <div
-      className="sheet-mask"
-      onClick={onClose}
+      className={`sheet-mask ${isClosing ? "sheet-mask--closing" : ""}`}
+      onClick={triggerClose}
+      onTouchStart={(e) => {
+        if (e.target === e.currentTarget) triggerClose();
+      }}
+      onWheel={(e) => {
+        if (e.target === e.currentTarget) triggerClose();
+      }}
       role="dialog"
       aria-modal="true"
       aria-label={item.name}
     >
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={sheetRef}
+        className={`sheet ${isClosing && dragY === 0 ? "sheet--closing" : ""}`}
+        onClick={(e) => e.stopPropagation()}
+        style={
+          isClosing && dragY > 0
+            ? {
+                transform: "translateY(100%)",
+                transition: "transform 0.24s cubic-bezier(0.32, 0.72, 0, 1)",
+                animation: "none",
+              }
+            : dragY > 0
+              ? {
+                  transform: `translateY(${dragY}px)`,
+                  transition: "none",
+                  animation: "none",
+                }
+              : undefined
+        }
+      >
         {/* drag handle (mobile only) */}
-        <div className="sheet__handle" />
+        <div
+          className="sheet__handle"
+          style={{ touchAction: "none" }}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          role="slider"
+          aria-label="Drag down to close drawer"
+        />
 
         {/* hero image */}
         <div className="sheet__hero">
@@ -219,7 +284,11 @@ const ItemSheet = ({ item, onClose }) => {
               e.target.src = logoFallback;
             }}
           />
-          <button className="sheet__x" onClick={onClose} aria-label="Close">
+          <button
+            className="sheet__x"
+            onClick={triggerClose}
+            aria-label="Close"
+          >
             ✕
           </button>
           {!item.isAvailable && (
@@ -265,42 +334,19 @@ const ItemSheet = ({ item, onClose }) => {
                 </thead>
                 <tbody>
                   {item.variants.map((v) => (
-                    <tr
-                      key={v._id}
-                      className={
-                        sel?._id === v._id ? "variant-table__row--active" : ""
-                      }
-                      onClick={() => setSel(v)}
-                    >
+                    <tr key={v._id}>
                       <td className="variant-table__size">{v.name}</td>
                       <td className="variant-table__price">₹{v.price}</td>
-                      <td className="variant-table__check">
-                        {sel?._id === v._id && (
-                          <span className="check-mark" key={v._id}>
-                            ✓
-                          </span>
-                        )}
-                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-
-          {/* CTA */}
-          <button
-            className="sheet__cta"
-            onClick={onClose}
-            disabled={!item.isAvailable}
-          >
-            {item.isAvailable
-              ? `Got it${price != null ? ` — ₹${price}` : ""}`
-              : "Currently Unavailable"}
-          </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

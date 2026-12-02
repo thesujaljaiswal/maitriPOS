@@ -198,8 +198,8 @@ export default function ManageStore() {
     try {
       setIsCropping(true);
       const croppedBlob = await getCroppedImg(imageToCrop, croppedAreaPixels, rotation);
-      const croppedFile = new File([croppedBlob], "store-logo.jpg", {
-        type: "image/jpeg",
+      const croppedFile = new File([croppedBlob], "store-logo.webp", {
+        type: "image/webp",
       });
 
       const previewUrl = URL.createObjectURL(croppedBlob);
@@ -244,6 +244,34 @@ export default function ManageStore() {
     } catch (err) {
       setError(err.message);
       showDialog("Update Failed", err.message || "Failed to update logo.", "error");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRemoveLogo = async () => {
+    if (!isEditMode || !storeId) {
+      setLogoPreview(null);
+      setPendingLogoFile(null);
+      return;
+    }
+
+    setActionLoading(true);
+    try {
+      const res = await fetch(
+        `${import.meta.env.VITE_API_BASE_URL}/store/${storeId}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ logo: "" }),
+          credentials: "include",
+        }
+      );
+      if (!res.ok) throw new Error("Failed to remove logo");
+      setLogoPreview(null);
+      setPendingLogoFile(null);
+    } catch (err) {
+      showDialog("Error", err.message || "Could not remove logo.", "error");
     } finally {
       setActionLoading(false);
     }
@@ -395,10 +423,7 @@ export default function ManageStore() {
                     <button
                       type="button"
                       className="ms-btn-logo ms-btn-logo--danger"
-                      onClick={() => {
-                        setLogoPreview(null);
-                        setPendingLogoFile(null);
-                      }}
+                      onClick={handleRemoveLogo}
                     >
                       <Trash2 size={13} />
                       <span>Remove</span>
