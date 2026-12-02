@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import "./style.css";
 import NavbarLayout from "../navbar/Navbar";
@@ -77,12 +77,44 @@ export default function ManageStore() {
   });
   const [logoPreview, setLogoPreview] = useState(null);
   const [pendingLogoFile, setPendingLogoFile] = useState(null);
+  const [isThemeOpen, setIsThemeOpen] = useState(false);
+  const [themeSearch, setThemeSearch] = useState("");
+  const themeDropdownRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (
+        themeDropdownRef.current &&
+        !themeDropdownRef.current.contains(e.target)
+      ) {
+        setIsThemeOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    if (isThemeOpen && window.innerWidth <= 768 && themeDropdownRef.current) {
+      themeDropdownRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }
+  }, [isThemeOpen]);
+
+  const formatThemeName = (key) =>
+    key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
   const sortedThemes = Object.entries(THEMES).sort(([a], [b]) => {
     const nameA = a.replace(/_/g, " ").toUpperCase();
     const nameB = b.replace(/_/g, " ").toUpperCase();
     return nameA.localeCompare(nameB);
   });
+
+  const filteredThemes = sortedThemes.filter(([key]) =>
+    formatThemeName(key).toLowerCase().includes(themeSearch.trim().toLowerCase())
+  );
 
   const fetchStore = useCallback(async () => {
     try {
@@ -402,23 +434,83 @@ export default function ManageStore() {
             <div className="ms-grid">
               <div className="ms-input-group">
                 <label>Theme</label>
-                <div className="ms-select-wrapper">
-                  <select
-                    className="ms-styled-select"
-                    value={formData.theme}
+                <div className="ms-custom-select" ref={themeDropdownRef}>
+                  <button
+                    type="button"
+                    className={`ms-custom-select-trigger ${
+                      isThemeOpen ? "open" : ""
+                    }`}
                     disabled={formData.default_theme}
-                    onChange={(e) =>
-                      setFormData({ ...formData, theme: e.target.value })
-                    }
+                    onClick={() => {
+                      setIsThemeOpen((prev) => !prev);
+                      setThemeSearch("");
+                    }}
                   >
-                    {sortedThemes.map(([key]) => (
-                      <option key={key} value={key}>
-                        {key
-                          .replace(/_/g, " ")
-                          .replace(/\b\w/g, (c) => c.toUpperCase())}
-                      </option>
-                    ))}
-                  </select>
+                    <span className="ms-custom-select-value">
+                      {formatThemeName(formData.theme || "default")}
+                    </span>
+                    <span className="ms-custom-select-arrow">▼</span>
+                  </button>
+
+                  {isThemeOpen && (
+                    <div className="ms-custom-select-menu">
+                      <div className="ms-custom-select-search-wrap">
+                        <input
+                          type="text"
+                          className="ms-custom-select-search"
+                          placeholder="Search themes..."
+                          value={themeSearch}
+                          onChange={(e) => setThemeSearch(e.target.value)}
+                          autoFocus
+                        />
+                      </div>
+                      <div className="ms-custom-select-options">
+                        {filteredThemes.length > 0 ? (
+                          filteredThemes.map(([key, themeVal]) => {
+                            const themeObj =
+                              typeof themeVal === "function"
+                                ? themeVal()
+                                : themeVal;
+                            const isSelected = formData.theme === key;
+                            return (
+                              <button
+                                key={key}
+                                type="button"
+                                className={`ms-custom-select-option ${
+                                  isSelected ? "selected" : ""
+                                }`}
+                                onClick={() => {
+                                  setFormData({ ...formData, theme: key });
+                                  setIsThemeOpen(false);
+                                  setThemeSearch("");
+                                }}
+                              >
+                                <span
+                                  className="ms-theme-swatch"
+                                  style={{
+                                    background:
+                                      themeObj?.accent ||
+                                      themeObj?.bg ||
+                                      "#0f172a",
+                                  }}
+                                />
+                                <span className="ms-theme-option-label">
+                                  {formatThemeName(key)}
+                                </span>
+                                {isSelected && (
+                                  <span className="ms-theme-check">✓</span>
+                                )}
+                              </button>
+                            );
+                          })
+                        ) : (
+                          <div className="ms-custom-select-empty">
+                            No themes found
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 

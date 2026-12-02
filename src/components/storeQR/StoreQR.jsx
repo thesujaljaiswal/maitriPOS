@@ -215,7 +215,7 @@ export default function StoreQR() {
   const [copied, setCopied] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState(STAND_TEMPLATES[0]);
   const [isDownloading, setIsDownloading] = useState(false);
-  const standeeRef = useRef(null);
+  const exportRef = useRef(null);
 
   useEffect(() => {
     document.title = "maitriPOS — Store QR Standee";
@@ -270,19 +270,15 @@ export default function StoreQR() {
   };
 
   const handleDownloadStandee = async () => {
-    if (!standeeRef.current || isDownloading) return;
+    if (!exportRef.current || isDownloading) return;
     setIsDownloading(true);
 
     try {
-      // Use html-to-image with pixelRatio: 3 for ultra-HD crisp print output
-      // This guarantees 100% exact visual parity with the on-screen card preview!
-      const dataUrl = await toPng(standeeRef.current, {
+      // Capture the fixed-size off-screen export card so PC, tablet, and mobile
+      // all produce the exact same high-resolution PNG without clipping or shadow offset.
+      const dataUrl = await toPng(exportRef.current, {
         pixelRatio: 3,
         cacheBust: true,
-        style: {
-          borderRadius: "24px",
-          transform: "none",
-        },
       });
 
       const downloadLink = document.createElement("a");
@@ -331,6 +327,142 @@ export default function StoreQR() {
     );
   }
 
+  const renderStandeeCard = (isExport = false) => (
+    <div
+      className={`sq-poster-card ${isExport ? "sq-poster-card--export" : ""}`}
+      ref={isExport ? exportRef : undefined}
+      style={{
+        background: selectedTemplate.cardBg,
+        color: selectedTemplate.textPrimary,
+      }}
+    >
+      {/* Header Title */}
+      <div className="sq-poster-header">
+        <h1 className="sq-poster-heading">Scan to View</h1>
+        <h2 className="sq-poster-subheading">Our Menu</h2>
+      </div>
+
+      {/* QR Code Container Plate with Corner Focus Brackets */}
+      <div
+        className="sq-poster-qr-plate"
+        style={{ background: selectedTemplate.qrPlateBg }}
+      >
+        {/* Corner Brackets */}
+        <span
+          className="sq-bracket sq-bracket-tl"
+          style={{ borderColor: selectedTemplate.bracketColor }}
+        />
+        <span
+          className="sq-bracket sq-bracket-tr"
+          style={{ borderColor: selectedTemplate.bracketColor }}
+        />
+        <span
+          className="sq-bracket sq-bracket-bl"
+          style={{ borderColor: selectedTemplate.bracketColor }}
+        />
+        <span
+          className="sq-bracket sq-bracket-br"
+          style={{ borderColor: selectedTemplate.bracketColor }}
+        />
+
+        <div className="sq-poster-qr-inner">
+          <QRCodeSVG
+            id={isExport ? "store-qr-export-svg" : "store-qr-page-svg"}
+            value={qrUrl}
+            size={240}
+            level="H"
+            fgColor="#000000"
+            bgColor="transparent"
+            includeMargin={false}
+            className="sq-qr-svg-responsive"
+          />
+        </div>
+      </div>
+
+      {/* 3 Steps Guide Row */}
+      <div className="sq-poster-steps">
+        <div className="sq-poster-step">
+          <div
+            className="sq-step-num"
+            style={{
+              background: selectedTemplate.stepNumBg,
+              borderColor: selectedTemplate.stepNumBorder,
+            }}
+          >
+            1
+          </div>
+          <p className="sq-step-text">
+            Use your phone camera to scan the QR code on this sign.
+          </p>
+        </div>
+
+        <div className="sq-step-divider" />
+
+        <div className="sq-poster-step">
+          <div
+            className="sq-step-num"
+            style={{
+              background: selectedTemplate.stepNumBg,
+              borderColor: selectedTemplate.stepNumBorder,
+            }}
+          >
+            2
+          </div>
+          <p className="sq-step-text">
+            View our complete range, crafted for every preference.
+          </p>
+        </div>
+
+        <div className="sq-step-divider" />
+
+        <div className="sq-poster-step">
+          <div
+            className="sq-step-num"
+            style={{
+              background: selectedTemplate.stepNumBg,
+              borderColor: selectedTemplate.stepNumBorder,
+            }}
+          >
+            3
+          </div>
+          <p className="sq-step-text">
+            Place your order at the counter or simply let us know!
+          </p>
+        </div>
+      </div>
+
+      {/* Bottom Brand Bar */}
+      <div
+        className="sq-poster-banner"
+        style={{ background: selectedTemplate.bannerBg }}
+      >
+        <div
+          className="sq-poster-store-name"
+          style={{ color: selectedTemplate.storeNameColor }}
+        >
+          {storeName.toUpperCase()}
+        </div>
+        <div className="sq-poster-brand-divider" />
+        <div className="sq-poster-maitri-brand">
+          <img
+            src={maitriLogoCubes}
+            alt="maitriPOS"
+            className="sq-maitri-logo-img"
+          />
+          <span className="sq-maitri-name">maitriPOS™</span>
+        </div>
+      </div>
+
+      {/* Powered by footnote */}
+      <div
+        className="sq-poster-footnote"
+        style={{ color: selectedTemplate.taglineColor }}
+      >
+        Powered by <strong>maitriPOS.com</strong>
+      </div>
+    </div>
+  );
+
   return (
     <>
       <NavbarLayout />
@@ -348,139 +480,7 @@ export default function StoreQR() {
           <div className="sq-content-grid">
             {/* Standee Preview Column */}
             <div className="sq-preview-column">
-              <div
-                className="sq-poster-card"
-                ref={standeeRef}
-                style={{
-                  background: selectedTemplate.cardBg,
-                  color: selectedTemplate.textPrimary,
-                }}
-              >
-                {/* Header Title */}
-                <div className="sq-poster-header">
-                  <h1 className="sq-poster-heading">Scan to View</h1>
-                  <h2 className="sq-poster-subheading">Our Menu</h2>
-                </div>
-
-                {/* QR Code Container Plate with Corner Focus Brackets */}
-                <div
-                  className="sq-poster-qr-plate"
-                  style={{ background: selectedTemplate.qrPlateBg }}
-                >
-                  {/* Corner Brackets */}
-                  <span
-                    className="sq-bracket sq-bracket-tl"
-                    style={{ borderColor: selectedTemplate.bracketColor }}
-                  />
-                  <span
-                    className="sq-bracket sq-bracket-tr"
-                    style={{ borderColor: selectedTemplate.bracketColor }}
-                  />
-                  <span
-                    className="sq-bracket sq-bracket-bl"
-                    style={{ borderColor: selectedTemplate.bracketColor }}
-                  />
-                  <span
-                    className="sq-bracket sq-bracket-br"
-                    style={{ borderColor: selectedTemplate.bracketColor }}
-                  />
-
-                  <div className="sq-poster-qr-inner">
-                    <QRCodeSVG
-                      id="store-qr-page-svg"
-                      value={qrUrl}
-                      size={240}
-                      level="H"
-                      fgColor="#000000"
-                      bgColor="transparent"
-                      includeMargin={false}
-                      className="sq-qr-svg-responsive"
-                    />
-                  </div>
-                </div>
-
-                {/* 3 Steps Guide Row */}
-                <div className="sq-poster-steps">
-                  <div className="sq-poster-step">
-                    <div
-                      className="sq-step-num"
-                      style={{
-                        background: selectedTemplate.stepNumBg,
-                        borderColor: selectedTemplate.stepNumBorder,
-                      }}
-                    >
-                      1
-                    </div>
-                    <p className="sq-step-text">
-                      Use your phone camera to scan the QR code on this sign.
-                    </p>
-                  </div>
-
-                  <div className="sq-step-divider" />
-
-                  <div className="sq-poster-step">
-                    <div
-                      className="sq-step-num"
-                      style={{
-                        background: selectedTemplate.stepNumBg,
-                        borderColor: selectedTemplate.stepNumBorder,
-                      }}
-                    >
-                      2
-                    </div>
-                    <p className="sq-step-text">
-                      View our complete range, crafted for every preference.
-                    </p>
-                  </div>
-
-                  <div className="sq-step-divider" />
-
-                  <div className="sq-poster-step">
-                    <div
-                      className="sq-step-num"
-                      style={{
-                        background: selectedTemplate.stepNumBg,
-                        borderColor: selectedTemplate.stepNumBorder,
-                      }}
-                    >
-                      3
-                    </div>
-                    <p className="sq-step-text">
-                      Place your order at the counter or simply let us know!
-                    </p>
-                  </div>
-                </div>
-
-                {/* Bottom Brand Bar */}
-                <div
-                  className="sq-poster-banner"
-                  style={{ background: selectedTemplate.bannerBg }}
-                >
-                  <div
-                    className="sq-poster-store-name"
-                    style={{ color: selectedTemplate.storeNameColor }}
-                  >
-                    {storeName.toUpperCase()}
-                  </div>
-                  <div className="sq-poster-brand-divider" />
-                  <div className="sq-poster-maitri-brand">
-                    <img
-                      src={maitriLogoCubes}
-                      alt="maitriPOS"
-                      className="sq-maitri-logo-img"
-                    />
-                    <span className="sq-maitri-name">maitriPOS™</span>
-                  </div>
-                </div>
-
-                {/* Powered by footnote */}
-                <div
-                  className="sq-poster-footnote"
-                  style={{ color: selectedTemplate.taglineColor }}
-                >
-                  Powered by <strong>maitriPOS.com</strong>
-                </div>
-              </div>
+              {renderStandeeCard(false)}
             </div>
 
             {/* Controls & Options Column */}
@@ -514,7 +514,7 @@ export default function StoreQR() {
               <div className="sq-control-card">
                 <div className="sq-card-title">
                   <ExternalLink size={18} />
-                  <h3>Permanent Menu URL</h3>
+                  <h3>Your Menu URL</h3>
                 </div>
                 <p className="sq-card-desc">
                   Embedded with your store reference token. Even if you update your store
@@ -573,6 +573,12 @@ export default function StoreQR() {
           </div>
         </div>
       </div>
+
+      {/* Off-screen fixed-size standee for consistent PNG download across all devices */}
+      <div className="sq-export-wrapper" aria-hidden="true">
+        {renderStandeeCard(true)}
+      </div>
+
       <Footer />
     </>
   );

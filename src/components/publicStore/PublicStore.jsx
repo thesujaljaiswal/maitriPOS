@@ -739,7 +739,7 @@ const PublicStore = ({ slug }) => {
             </div>
 
             <p className="ps-share-desc">
-              Share this permanent link with your customers:
+              Share this link with your customers:
             </p>
 
             <div className="ps-share-url-box">
