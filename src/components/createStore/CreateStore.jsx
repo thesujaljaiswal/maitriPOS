@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
+import { Camera, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import "./style.css";
 import NavbarLayout from "../navbar/Navbar";
@@ -268,6 +269,7 @@ export default function ManageStore() {
         theme: formData.default_theme ? "" : formData.theme,
         default_theme: formData.default_theme,
         contact: { phone: formData.phone, email: formData.email },
+        ...(isEditMode && !logoPreview ? { logo: "" } : {}),
       };
 
       const url = isEditMode
@@ -341,12 +343,21 @@ export default function ManageStore() {
         <div className="ms-container">
           <header className="ms-header">
             <h1>{isEditMode ? "Store Settings" : "Create Store"}</h1>
+            <p className="ms-subtitle">
+              {isEditMode
+                ? "Manage your storefront details, branding, and theme."
+                : "Set up your digital storefront in seconds."}
+            </p>
           </header>
 
           <form onSubmit={handleSubmit} className="ms-card">
             <div className="ms-logo-section">
               <div className="ms-logo-wrapper">
-                <div className="ms-logo-circle">
+                <div
+                  className="ms-logo-circle"
+                  onClick={() => document.getElementById("storeLogo").click()}
+                  title="Click to upload store logo"
+                >
                   <input
                     type="file"
                     id="storeLogo"
@@ -355,19 +366,45 @@ export default function ManageStore() {
                     onChange={handleLogoFileSelect}
                   />
                   {logoPreview ? (
-                    <img src={logoPreview} alt="Logo" />
+                    <>
+                      <img src={logoPreview} alt="Logo" />
+                      <div className="ms-logo-tint-overlay">
+                        <Camera size={18} />
+                        <span>Replace Logo</span>
+                      </div>
+                    </>
                   ) : (
-                    <span className="ms-placeholder">No Logo</span>
+                    <div className="ms-logo-empty-tint">
+                      <Camera size={22} />
+                      <span>Upload Logo</span>
+                    </div>
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  className="ms-btn-logo"
-                  onClick={() => document.getElementById("storeLogo").click()}
-                >
-                  {logoPreview ? "Change Logo" : "Add Logo"}
-                </button>
+                <div className="ms-logo-actions">
+                  <button
+                    type="button"
+                    className="ms-btn-logo"
+                    onClick={() => document.getElementById("storeLogo").click()}
+                  >
+                    <Camera size={13} />
+                    <span>{logoPreview ? "Replace Logo" : "Upload Logo"}</span>
+                  </button>
+
+                  {logoPreview && (
+                    <button
+                      type="button"
+                      className="ms-btn-logo ms-btn-logo--danger"
+                      onClick={() => {
+                        setLogoPreview(null);
+                        setPendingLogoFile(null);
+                      }}
+                    >
+                      <Trash2 size={13} />
+                      <span>Remove</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
