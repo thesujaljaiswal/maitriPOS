@@ -85,7 +85,12 @@ export default function CreateOrderModal({
         const storeJson = await storeRes.json().catch(() => ({}));
 
         if (storeRes.ok && Array.isArray(storeJson?.data) && storeJson.data[0]) {
-          setStoreInfo(storeJson.data[0]);
+          const st = storeJson.data[0];
+          setStoreInfo(st);
+          setForm((p) => ({
+            ...p,
+            taxPercent: Number(st.defaultTax) || 0,
+          }));
         }
 
         if (!itemRes.ok) {
@@ -337,7 +342,10 @@ export default function CreateOrderModal({
         onCreated?.();
         onClose?.();
         setOrderProducts([]);
-        setForm({ ...emptyForm });
+        setForm({
+          ...emptyForm,
+          taxPercent: Number(storeInfo?.defaultTax) || 0,
+        });
         closeVariantPopup();
         return;
       }

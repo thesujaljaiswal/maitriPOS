@@ -642,6 +642,11 @@ const PublicStore = ({ slug }) => {
             {store.address && (
               <p className="ps-header__address">📍 {store.address}</p>
             )}
+            {store.license?.licenseType && store.license?.licenseNumber && (
+              <p className="ps-header__address">
+                {store.license.licenseType}: {store.license.licenseNumber}
+              </p>
+            )}
             <div className="ps-header__chips">
               <a href={`tel:${store.contact.phone}`} className="chip">
                 📞 Call

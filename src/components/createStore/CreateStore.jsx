@@ -73,6 +73,9 @@ export default function ManageStore() {
     phone: "",
     email: "",
     address: "",
+    licenseType: "",
+    licenseNumber: "",
+    defaultTax: "",
     theme: "default",
     default_theme: false,
   });
@@ -134,6 +137,9 @@ export default function ManageStore() {
           phone: store.contact?.phone || "",
           email: store.contact?.email || "",
           address: store.address || "",
+          licenseType: store.license?.licenseType || "",
+          licenseNumber: store.license?.licenseNumber || "",
+          defaultTax: store.defaultTax ?? "",
           theme: store.theme || "default",
           default_theme: store.default_theme || false,
         });
@@ -221,6 +227,16 @@ export default function ManageStore() {
 
   const handleLogoUpdate = async (file) => {
     if (!isEditMode || !storeId) return;
+    const hasLicenseType = Boolean(formData.licenseType.trim());
+    const hasLicenseNumber = Boolean(formData.licenseNumber.trim());
+    if (hasLicenseType !== hasLicenseNumber) {
+      showMsg(
+        "Please provide both License Type and License Number, or leave both empty.",
+        "error",
+      );
+      return;
+    }
+
     setActionLoading(true);
     try {
       const data = new FormData();
@@ -256,6 +272,16 @@ export default function ManageStore() {
       return;
     }
 
+    const hasLicenseType = Boolean(formData.licenseType.trim());
+    const hasLicenseNumber = Boolean(formData.licenseNumber.trim());
+    if (hasLicenseType !== hasLicenseNumber) {
+      showMsg(
+        "Please provide both License Type and License Number, or leave both empty.",
+        "error",
+      );
+      return;
+    }
+
     setActionLoading(true);
     try {
       const res = await fetch(
@@ -288,6 +314,16 @@ export default function ManageStore() {
       return;
     }
 
+    const hasLicenseType = Boolean(formData.licenseType.trim());
+    const hasLicenseNumber = Boolean(formData.licenseNumber.trim());
+    if (hasLicenseType !== hasLicenseNumber) {
+      showMsg(
+        "Please provide both License Type and License Number, or leave both empty.",
+        "error",
+      );
+      return;
+    }
+
     setActionLoading(true);
     try {
       const payload = {
@@ -297,6 +333,11 @@ export default function ManageStore() {
         theme: formData.default_theme ? "" : formData.theme,
         default_theme: formData.default_theme,
         contact: { phone: formData.phone, email: formData.email },
+        license: {
+          licenseType: formData.licenseType.trim(),
+          licenseNumber: formData.licenseNumber.trim(),
+        },
+        defaultTax: Number(formData.defaultTax) || 0,
         ...(isEditMode && !logoPreview ? { logo: "" } : {}),
       };
 
@@ -629,6 +670,45 @@ export default function ManageStore() {
                 }
                 rows="3"
                 required={true}
+              />
+            </div>
+
+            <div className="ms-grid-2">
+              <div className="ms-input-group">
+                <label>License Type (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. FSSAI, GST, Trade License"
+                  value={formData.licenseType}
+                  onChange={(e) =>
+                    setFormData({ ...formData, licenseType: e.target.value })
+                  }
+                />
+              </div>
+              <div className="ms-input-group">
+                <label>License Number (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. 11524001000123"
+                  value={formData.licenseNumber}
+                  onChange={(e) =>
+                    setFormData({ ...formData, licenseNumber: e.target.value })
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="ms-input-group">
+              <label>Default Tax % (Optional)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="e.g. 5"
+                value={formData.defaultTax}
+                onChange={(e) =>
+                  setFormData({ ...formData, defaultTax: e.target.value })
+                }
               />
             </div>
 

@@ -22,6 +22,13 @@ export function print58mmBill(order) {
     "";
   const storeEmail =
     store.contact?.email || store.contactEmail || store.email || "";
+  const storeLicenseType = store.license?.licenseType || "";
+  const storeLicenseNumber = store.license?.licenseNumber || "";
+  const storeLicense =
+    storeLicenseType && storeLicenseNumber
+      ? `${storeLicenseType}: ${storeLicenseNumber}`
+      : "";
+  const storeLogo = store.logo || "";
 
   const orderNo =
     order.orderNumber ||
@@ -38,6 +45,7 @@ export function print58mmBill(order) {
     : Array.isArray(order.products)
       ? order.products
       : [];
+  const estHeightMm = Math.max(135, 118 + items.length * 14);
   const pricing = order.pricing || {};
   const subtotal = pricing.subtotal ?? order.subtotal ?? 0;
   const discount = pricing.discount ?? order.discount ?? 0;
@@ -75,16 +83,16 @@ export function print58mmBill(order) {
   <title>Bill #${escapeHtml(orderNo)}</title>
   <style>
     @page {
-      size: 58mm auto;
-      margin: 2mm;
+      size: 58mm ${estHeightMm}mm;
+      margin: 1mm;
     }
     * {
       box-sizing: border-box;
     }
-    body {
-      width: 54mm;
+    html, body {
+      width: 56mm;
       margin: 0 auto;
-      padding: 2mm 0;
+      padding: 0;
       font-family: "Courier New", Courier, monospace;
       font-size: 11px;
       line-height: 1.35;
@@ -155,11 +163,13 @@ export function print58mmBill(order) {
 </head>
 <body>
   <div class="center">
+    ${storeLogo ? `<img src="${escapeHtml(storeLogo)}" alt="${escapeHtml(storeName)}" style="max-width:48mm;max-height:26mm;object-fit:contain;filter:grayscale(100%) contrast(140%);display:block;margin:0 auto -4px;" />` : ""}
     <div class="title">${escapeHtml(storeName)}</div>
     ${storeAddress ? `<div class="muted">${escapeHtml(storeAddress)}</div>` : ""}
     ${storePhone ? `<div class="muted">Ph: ${escapeHtml(storePhone)}</div>` : ""}
     ${storeEmail ? `<div class="muted">Email: ${escapeHtml(storeEmail)}</div>` : ""}
     <div class="bold" style="margin-top:6px;padding:3px 6px;border:1px solid #000;display:inline-block;">TOKEN #${escapeHtml(orderNo)}</div>
+    ${storeLicense ? `<div class="center muted" style="margin-top:5px;"><div class="bold">License Details</div><div>${escapeHtml(storeLicense)}</div></div>` : ""}
   </div>
   <div class="divider"></div>
   <div class="meta"><span>Date: ${escapeHtml(dateStr)}</span><span>${escapeHtml(timeStr)}</span></div>
@@ -189,14 +199,49 @@ export function print58mmBill(order) {
 </body>
 </html>`;
 
-  const printWin = window.open("", "_blank", "width=320,height=600");
-  if (!printWin) return;
-  printWin.document.open();
-  printWin.document.write(html);
-  printWin.document.close();
-  printWin.focus();
-  setTimeout(() => {
-    printWin.print();
-    printWin.close();
-  }, 250);
+  const iframe = document.createElement("iframe");
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+  document.body.appendChild(iframe);
+
+  const doc = iframe.contentWindow?.document;
+  if (!doc) {
+    document.body.removeChild(iframe);
+    return;
+  }
+
+  doc.open();
+  doc.write(html);
+  doc.close();
+
+  const cleanup = () => {
+    if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+  };
+
+  if (iframe.contentWindow) {
+    let printed = false;
+    const doPrint = () => {
+      if (printed) return;
+      printed = true;
+      iframe.contentWindow.onafterprint = cleanup;
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+      setTimeout(cleanup, 60000);
+    };
+
+    const img = doc.querySelector("img");
+    if (img && !img.complete) {
+      img.onload = doPrint;
+      img.onerror = doPrint;
+      setTimeout(doPrint, 800);
+    } else {
+      doPrint();
+    }
+  } else {
+    cleanup();
+  }
 }
