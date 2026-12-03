@@ -4,6 +4,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import "./style.css";
 import NavbarLayout from "../navbar/Navbar";
 import Footer from "../footer/Footer";
+import { print58mmBill } from "./print58mmBill";
 
 const INR = (n = 0) =>
   new Intl.NumberFormat("en-IN", {
@@ -18,6 +19,7 @@ export default function OrderDetails() {
   const api = useMemo(() => import.meta.env.VITE_API_BASE_URL, []);
 
   const [order, setOrder] = useState(null);
+  const [storeInfo, setStoreInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [updatingPay, setUpdatingPay] = useState(false);
   const [msg, setMsg] = useState("");
@@ -26,10 +28,16 @@ export default function OrderDetails() {
     setLoading(true);
     setMsg("");
     try {
-      const res = await fetch(`${api}/order/${id}`, {
-        credentials: "include",
-      });
+      const [res, storeRes] = await Promise.all([
+        fetch(`${api}/order/${id}`, { credentials: "include" }),
+        fetch(`${api}/store/me`, { credentials: "include" }),
+      ]);
       const data = await res.json().catch(() => ({}));
+      const storeData = await storeRes.json().catch(() => ({}));
+
+      if (storeRes.ok && Array.isArray(storeData?.data) && storeData.data[0]) {
+        setStoreInfo(storeData.data[0]);
+      }
 
       if (res.ok && data?.success) setOrder(data.data);
       else {
@@ -141,6 +149,20 @@ export default function OrderDetails() {
             <h2 className="ord-title">Order #{order.orderId}</h2>
             {msg ? <div className="ord-msg">{msg}</div> : null}
           </div>
+          <button
+            type="button"
+            className="ord-btn-primary"
+            style={{ marginLeft: "auto" }}
+            onClick={() =>
+              print58mmBill({
+                ...order,
+                store: storeInfo || order.store,
+                orderNumber: order.orderId,
+              })
+            }
+          >
+            Print 58mm Bill
+          </button>
         </div>
 
         <div className="ord-details-container">

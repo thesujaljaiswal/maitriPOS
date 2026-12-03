@@ -1,6 +1,7 @@
 // CreateOrderModal.jsx
 import React, { useEffect, useMemo, useState } from "react";
 import "./style.css";
+import { print58mmBill } from "./print58mmBill";
 
 const emptyForm = {
   customerName: "",
@@ -28,6 +29,11 @@ export default function CreateOrderModal({
 
   const [loadingItems, setLoadingItems] = useState(false);
   const [itemsList, setItemsList] = useState([]);
+  const [storeInfo, setStoreInfo] = useState(null);
+  const [step, setStep] = useState(1);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeCategory, setActiveCategory] = useState("All");
+  const [activeSubCategory, setActiveSubCategory] = useState("All");
   const [orderProducts, setOrderProducts] = useState([]);
   const [form, setForm] = useState({ ...emptyForm });
   const [saving, setSaving] = useState(false);
@@ -36,6 +42,7 @@ export default function CreateOrderModal({
   // ✅ Variant popup flow
   const [variantPopupOpen, setVariantPopupOpen] = useState(false);
   const [pending, setPending] = useState(null);
+  const [pendingRemove, setPendingRemove] = useState(null);
   // pending: { itemId, name, variants: [{_id,name,price}], selectedVariantId }
 
   const showAlert = (message, type = "error") => {
@@ -65,14 +72,23 @@ export default function CreateOrderModal({
     const fetchItems = async () => {
       if (!storeId) return showAlert("Store not found.", "error");
       setLoadingItems(true);
+      setStep(1);
+      setSearchQuery("");
+      setActiveCategory("All");
 
       try {
-        const res = await fetch(`${api}/item/${storeId}`, {
-          credentials: "include",
-        });
-        const json = await res.json().catch(() => ({}));
+        const [itemRes, storeRes] = await Promise.all([
+          fetch(`${api}/item/${storeId}`, { credentials: "include" }),
+          fetch(`${api}/store/me`, { credentials: "include" }),
+        ]);
+        const json = await itemRes.json().catch(() => ({}));
+        const storeJson = await storeRes.json().catch(() => ({}));
 
-        if (!res.ok) {
+        if (storeRes.ok && Array.isArray(storeJson?.data) && storeJson.data[0]) {
+          setStoreInfo(storeJson.data[0]);
+        }
+
+        if (!itemRes.ok) {
           setItemsList([]);
           showAlert(json?.message || "Unable to load items.");
           return;
@@ -257,9 +273,7 @@ export default function CreateOrderModal({
     [subtotal, discount, taxAmount],
   );
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
+  const submitOrder = async (shouldPrint = false) => {
     if (!orderProducts.length) return showAlert("Add items.");
 
     // ✅ if popup open, force user to finish it
@@ -297,6 +311,29 @@ export default function CreateOrderModal({
       const d = await res.json().catch(() => ({}));
 
       if (res.ok && d?.success) {
+        if (shouldPrint) {
+          const created = d.data || {};
+          print58mmBill({
+            ...created,
+            store: storeInfo || created.store,
+            items: orderProducts.map((p) => ({
+              name: p.name,
+              variantName: p.selectedVariantName || p.variantName,
+              quantity: p.quantity,
+              unitPrice: p.unitPrice,
+              totalPrice: p.unitPrice * p.quantity,
+            })),
+            pricing: { subtotal, discount, tax: taxAmount, totalAmount },
+            customer: {
+              name: form.customerName.trim() || "Walk-in",
+              phone: form.customerPhone.trim(),
+            },
+            payment: {
+              method: form.paymentMethod,
+              paymentStatus: form.paymentStatus,
+            },
+          });
+        }
         onCreated?.();
         onClose?.();
         setOrderProducts([]);
@@ -313,6 +350,11 @@ export default function CreateOrderModal({
     }
   };
 
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    await submitOrder(false);
+  };
+
   const close = () => {
     if (saving) return;
     closeVariantPopup();
@@ -325,7 +367,26 @@ export default function CreateOrderModal({
     <div className="ord-modal-backdrop" onMouseDown={close}>
       <div className="ord-modal" onMouseDown={(e) => e.stopPropagation()}>
         <div className="ord-modal-head">
-          <div className="ord-modal-title">Create New Order</div>
+          <div className="ord-modal-title">New POS Order</div>
+          <div className="ord-stepper">
+            <button
+              type="button"
+              className={`ord-step-pill ${step === 1 ? "active" : ""}`}
+              onClick={() => setStep(1)}
+            >
+              1. Pick Items ({orderProducts.reduce((s, p) => s + p.quantity, 0)})
+            </button>
+            <button
+              type="button"
+              className={`ord-step-pill ${step === 2 ? "active" : ""}`}
+              onClick={() => {
+                if (!orderProducts.length) return showAlert("Add at least 1 item.");
+                setStep(2);
+              }}
+            >
+              2. Payment &amp; Place
+            </button>
+          </div>
           <button
             className="ord-x"
             onClick={close}
@@ -341,25 +402,218 @@ export default function CreateOrderModal({
         )}
 
         <form onSubmit={handleSubmit} className="ord-form">
+          {step === 1 && (
+            <div className="ord-pos-split">
+              <div className="ord-pos-left">
+                <div className="ord-pos-filters">
+                  <input
+                    type="text"
+                    className="ord-input"
+                    placeholder="Search items..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                  <div className="ord-pos-cats">
+                    {["All", ...groupedItems.map((g) => g.category)].map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        className={`ord-cat-pill ${activeCategory === cat ? "active" : ""}`}
+                        onClick={() => {
+                          setActiveCategory(cat);
+                          setActiveSubCategory("All");
+                        }}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                  {activeCategory !== "All" && (() => {
+                    const subs = Array.from(
+                      new Set(
+                        (groupedItems.find((g) => g.category === activeCategory)?.items || [])
+                          .map((it) => it.subCategory?.name)
+                          .filter(Boolean)
+                      )
+                    ).sort();
+                    if (!subs.length) return null;
+                    return (
+                      <div className="ord-pos-cats">
+                        {["All", ...subs].map((sub) => (
+                          <button
+                            key={sub}
+                            type="button"
+                            className={`ord-cat-pill ${activeSubCategory === sub ? "active" : ""}`}
+                            onClick={() => setActiveSubCategory(sub)}
+                          >
+                            {sub}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+                <div className="ord-pos-menu-scroll">
+                  {groupedItems
+                    .filter((g) => activeCategory === "All" || g.category === activeCategory)
+                    .map((g) => {
+                      const filtered = g.items.filter(
+                        (it) =>
+                          (activeSubCategory === "All" ||
+                            it.subCategory?.name === activeSubCategory) &&
+                          (it.name || "")
+                            .toLowerCase()
+                            .includes(searchQuery.trim().toLowerCase())
+                      );
+                      if (!filtered.length) return null;
+                      return (
+                        <div key={g.category} className="ord-pos-cat-group">
+                          <div className="ord-pos-cat-title">{g.category}</div>
+                          <div className="ord-pos-grid">
+                            {filtered.map((it) => (
+                              <button
+                                key={it._id}
+                                type="button"
+                                className="ord-pos-tile"
+                                onClick={() => handlePickProduct(it._id)}
+                              >
+                                {it.image && (
+                                  <img
+                                    src={it.image}
+                                    alt={it.name}
+                                    loading="lazy"
+                                    decoding="async"
+                                    className="ord-pos-tile-img"
+                                  />
+                                )}
+                                <div className="ord-pos-tile-info">
+                                  <span className="ord-pos-tile-name">{it.name}</span>
+                                  <span className="ord-pos-tile-price">
+                                    {it.variants?.length > 0
+                                      ? `${it.variants.length} Variants`
+                                      : INR(it.price)}
+                                  </span>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+
+              <div className="ord-pos-right">
+                <div className="ord-pos-cart-head">
+                  <strong>Current Order</strong>
+                  <span>{orderProducts.reduce((s, p) => s + p.quantity, 0)} items</span>
+                </div>
+                {orderProducts.length === 0 ? (
+                  <div className="ord-pos-cart-empty">
+                    Tap items on the left to add them to the bill.
+                  </div>
+                ) : (
+                  <div className="ord-pos-cart-list">
+                    {orderProducts.map((p, idx) => (
+                      <div key={p.key || idx} className="ord-pos-cart-row">
+                        <div className="ord-pos-cart-info">
+                          <strong>{p.name}</strong>
+                          {(p.selectedVariantName || p.variantName) && (
+                            <span>{p.selectedVariantName || p.variantName}</span>
+                          )}
+                        </div>
+                        <div className="ord-pos-cart-ctrl">
+                          <button
+                            type="button"
+                            className="ord-qty-btn"
+                            onClick={() => {
+                              if (p.quantity <= 1) {
+                                setPendingRemove({ idx, name: p.name });
+                              } else {
+                                updateQty(idx, -1);
+                              }
+                            }}
+                          >
+                            &minus;
+                          </button>
+                          <span>{p.quantity}</span>
+                          <button
+                            type="button"
+                            className="ord-qty-btn"
+                            onClick={() => updateQty(idx, 1)}
+                          >
+                            +
+                          </button>
+                        </div>
+                        <div className="ord-pos-cart-amt">
+                          {INR(p.unitPrice * p.quantity)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="ord-tip">
+                  Tip: selecting the same variant again increases quantity.
+                </div>
+                <div className="ord-pos-cart-foot">
+                  <div className="ord-sum-row" style={{ width: "100%" }}>
+                    <span>Subtotal</span>
+                    <strong>{INR(subtotal)}</strong>
+                  </div>
+                  <div className="ord-sum-row" style={{ width: "100%" }}>
+                    <label className="ord-label">Discount</label>
+                    <input
+                      className="ord-input ord-input-sm"
+                      name="discount"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="0"
+                      value={form.discount === 0 ? "" : form.discount}
+                      onChange={handleChange}
+                    />
+                  </div>
+                  <div className="ord-sum-row" style={{ width: "100%" }}>
+                    <label className="ord-label">Tax (%)</label>
+                    <input
+                      className="ord-input ord-input-sm"
+                      name="taxPercent"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="0"
+                      value={form.taxPercent === 0 ? "" : form.taxPercent}
+                      onChange={handleChange}
+                    />
+                  </div>
+                  <div className="ord-sum-row" style={{ width: "100%", fontWeight: 800 }}>
+                    <span>Total</span>
+                    <span>{INR(totalAmount)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+          <>
           <div className="ord-row">
             <div className="ord-field">
-              <label className="ord-label">Customer Name</label>
+              <label className="ord-label">Customer Name (Optional)</label>
               <input
                 className="ord-input"
                 name="customerName"
                 value={form.customerName}
                 onChange={handleChange}
-                placeholder="Name"
+                placeholder="Walk-in Customer"
               />
             </div>
             <div className="ord-field">
-              <label className="ord-label">Customer Phone</label>
+              <label className="ord-label">Customer Phone (Optional)</label>
               <input
                 className="ord-input"
                 name="customerPhone"
                 value={form.customerPhone}
                 onChange={handleChange}
-                placeholder="Phone"
+                placeholder="Optional"
                 inputMode="numeric"
               />
             </div>
@@ -367,60 +621,42 @@ export default function CreateOrderModal({
 
           <div className="ord-row">
             <div className="ord-field">
-              <label>Payment</label>
-              <select
-                name="paymentMethod"
-                value={form.paymentMethod}
-                onChange={handleChange}
-              >
-                <option value="cash">Cash</option>
-                <option value="upi">UPI</option>
-                <option value="card">Card</option>
-              </select>
+              <label className="ord-label">Payment Method</label>
+              <div className="ord-pos-cats">
+                {[
+                  { id: "cash", label: "Cash" },
+                  { id: "upi", label: "UPI" },
+                  { id: "card", label: "Card" },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`ord-cat-pill ${form.paymentMethod === m.id ? "active" : ""}`}
+                    onClick={() => setForm((p) => ({ ...p, paymentMethod: m.id }))}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="ord-field">
-              <label>Status</label>
-              <select
-                name="paymentStatus"
-                value={form.paymentStatus}
-                onChange={handleChange}
-              >
-                <option value="pending">Pending</option>
-                <option value="paid">Paid</option>
-              </select>
+              <label className="ord-label">Payment Status</label>
+              <div className="ord-pos-cats">
+                {[
+                  { id: "paid", label: "Paid" },
+                  { id: "pending", label: "Pending" },
+                ].map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`ord-cat-pill ${form.paymentStatus === s.id ? "active" : ""}`}
+                    onClick={() => setForm((p) => ({ ...p, paymentStatus: s.id }))}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-
-          <div className="ord-field">
-            <label>Select Product</label>
-
-            <select
-              className="ord-product-dropdown"
-              value=""
-              onChange={(e) => handlePickProduct(e.target.value)}
-              disabled={loadingItems}
-            >
-              <option value="">
-                {loadingItems
-                  ? "Loading items..."
-                  : "-- Add an item from list --"}
-              </option>
-
-              {groupedItems.map((group) => (
-                <optgroup key={group.category} label={group.category}>
-                  {group.items.map((it) => (
-                    <option key={it._id} value={it._id}>
-                      {it.name}{" "}
-                      {it?.variants?.length
-                        ? "(Variants)"
-                        : it.price != null
-                          ? `(₹${it.price})`
-                          : ""}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
           </div>
 
           {orderProducts.length > 0 && (
@@ -433,7 +669,6 @@ export default function CreateOrderModal({
                     <th className="ord-right">Price</th>
                     <th>Qty</th>
                     <th className="ord-right">Total</th>
-                    <th></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -456,18 +691,24 @@ export default function CreateOrderModal({
                       <td className="ord-right">{INR(p.unitPrice)}</td>
 
                       <td>
-                        <div className="qty-wrap">
+                        <div className="ord-pos-cart-ctrl">
                           <button
                             type="button"
-                            className="qty-btn"
-                            onClick={() => updateQty(idx, -1)}
+                            className="ord-qty-btn"
+                            onClick={() => {
+                              if (p.quantity <= 1) {
+                                setPendingRemove({ idx, name: p.name });
+                              } else {
+                                updateQty(idx, -1);
+                              }
+                            }}
                           >
-                            -
+                            &minus;
                           </button>
-                          <span className="qty-val">{p.quantity}</span>
+                          <span>{p.quantity}</span>
                           <button
                             type="button"
-                            className="qty-btn"
+                            className="ord-qty-btn"
                             onClick={() => updateQty(idx, 1)}
                           >
                             +
@@ -480,28 +721,16 @@ export default function CreateOrderModal({
                           Number(p.unitPrice || 0) * Number(p.quantity || 0),
                         )}
                       </td>
-
-                      <td>
-                        <button
-                          type="button"
-                          className="ord-del"
-                          onClick={() => removeLine(idx)}
-                          aria-label="Remove"
-                        >
-                          ✕
-                        </button>
-                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-
-              <div className="ord-tip">
-                Tip: selecting the same variant again increases quantity.
-              </div>
             </div>
           )}
+          </>
+          )}
 
+          {step === 2 && (
           <div className="ord-summary">
             <div className="ord-sum-row">
               <span>Subtotal</span>
@@ -537,25 +766,108 @@ export default function CreateOrderModal({
               <span>{INR(totalAmount)}</span>
             </div>
 
-            <div className="muted" style={{ marginTop: 8 }}>
-              Server will calculate final total. Subtotal must match.
-            </div>
           </div>
+          )}
 
           <div className="ord-modal-foot">
-            <button
-              type="button"
-              className="ord-btn"
-              onClick={close}
-              disabled={saving}
-            >
-              Cancel
-            </button>
-            <button type="submit" className="ord-btn-primary" disabled={saving}>
-              {saving ? "Saving..." : "Create Order"}
-            </button>
+            {step === 1 ? (
+              <>
+                <button
+                  type="button"
+                  className="ord-btn"
+                  onClick={close}
+                  disabled={saving}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="ord-btn-primary"
+                  onClick={() => {
+                    if (!orderProducts.length) return showAlert("Add at least 1 item.");
+                    setStep(2);
+                  }}
+                >
+                  Next: Payment &rarr;
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="ord-btn"
+                  onClick={() => setStep(1)}
+                  disabled={saving}
+                >
+                  &larr; Back
+                </button>
+                <button
+                  type="button"
+                  className="ord-btn"
+                  onClick={() => submitOrder(true)}
+                  disabled={saving}
+                >
+                  {saving ? "Saving..." : "Place & Print (58mm)"}
+                </button>
+                <button type="submit" className="ord-btn-primary" disabled={saving}>
+                  {saving ? "Saving..." : "Create Order"}
+                </button>
+              </>
+            )}
           </div>
         </form>
+
+        {pendingRemove && (
+          <div
+            className="ord-mini-backdrop"
+            onMouseDown={() => setPendingRemove(null)}
+          >
+            <div
+              className="ord-mini-modal"
+              onMouseDown={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+            >
+              <div className="ord-mini-head">
+                <div>
+                  <div className="ord-mini-title">Remove Item</div>
+                  <div className="muted ord-mini-sub">
+                    Remove &ldquo;{pendingRemove.name}&rdquo; from the order?
+                  </div>
+                </div>
+                <button
+                  className="ord-x"
+                  type="button"
+                  onClick={() => setPendingRemove(null)}
+                  aria-label="Close"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="ord-mini-body">
+                <div className="ord-mini-actions">
+                  <button
+                    type="button"
+                    className="ord-btn"
+                    onClick={() => setPendingRemove(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="ord-btn-primary"
+                    onClick={() => {
+                      removeLine(pendingRemove.idx);
+                      setPendingRemove(null);
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ✅ Variant popup (effortless UX) */}
         {variantPopupOpen && pending && (
