@@ -141,28 +141,29 @@ export default function OrderDetails() {
       <NavbarLayout />
 
       <div className="ord-page">
-        <div className="ord-header">
-          <button className="ord-btn" onClick={() => navigate(-1)}>
-            ← Back
-          </button>
+        <div className="ord-header ord-details-header">
+          <div className="ord-details-topbar">
+            <button className="ord-btn" onClick={() => navigate(-1)}>
+              ← Back
+            </button>
+            <button
+              type="button"
+              className="ord-btn-primary"
+              onClick={() =>
+                print58mmBill({
+                  ...order,
+                  store: storeInfo || order.store,
+                  orderNumber: order.orderId,
+                })
+              }
+            >
+              Print 58mm Bill
+            </button>
+          </div>
           <div>
             <h2 className="ord-title">Order #{order.orderId}</h2>
             {msg ? <div className="ord-msg">{msg}</div> : null}
           </div>
-          <button
-            type="button"
-            className="ord-btn-primary"
-            style={{ marginLeft: "auto" }}
-            onClick={() =>
-              print58mmBill({
-                ...order,
-                store: storeInfo || order.store,
-                orderNumber: order.orderId,
-              })
-            }
-          >
-            Print 58mm Bill
-          </button>
         </div>
 
         <div className="ord-details-container">

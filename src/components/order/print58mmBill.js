@@ -80,7 +80,7 @@ export function print58mmBill(order) {
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Bill #${escapeHtml(orderNo)}</title>
+  <title>${escapeHtml(orderNo)}</title>
   <style>
     @page {
       size: 58mm ${estHeightMm}mm;
@@ -218,7 +218,9 @@ export function print58mmBill(order) {
   doc.write(html);
   doc.close();
 
+  const prevTitle = document.title;
   const cleanup = () => {
+    document.title = prevTitle;
     if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
   };
 
@@ -227,6 +229,7 @@ export function print58mmBill(order) {
     const doPrint = () => {
       if (printed) return;
       printed = true;
+      document.title = orderNo;
       iframe.contentWindow.onafterprint = cleanup;
       iframe.contentWindow.focus();
       iframe.contentWindow.print();

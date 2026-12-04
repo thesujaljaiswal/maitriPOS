@@ -3,6 +3,59 @@ import React, { useEffect, useMemo, useState } from "react";
 import "./style.css";
 import { print58mmBill } from "./print58mmBill";
 
+const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const IMG_CACHE_NAME = "ord-pos-images-v1";
+let reloadHandled = false;
+
+function CachedImage({ src, alt, className }) {
+  const [imgSrc, setImgSrc] = useState(src);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = "";
+
+    if (!src || !("caches" in window)) {
+      setImgSrc(src);
+      return;
+    }
+
+    (async () => {
+      try {
+        const cache = await caches.open(IMG_CACHE_NAME);
+        let res = await cache.match(src);
+        if (!res) {
+          res = await fetch(src, { mode: "cors" });
+          if (res.ok) {
+            await cache.put(src, res.clone());
+          }
+        }
+        if (res && res.ok) {
+          const blob = await res.blob();
+          objectUrl = URL.createObjectURL(blob);
+          if (active) setImgSrc(objectUrl);
+        }
+      } catch {
+        if (active) setImgSrc(src);
+      }
+    })();
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [src]);
+
+  return (
+    <img
+      src={imgSrc}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      className={className}
+    />
+  );
+}
+
 const emptyForm = {
   customerName: "",
   customerPhone: "",
@@ -71,11 +124,45 @@ export default function CreateOrderModal({
 
     const fetchItems = async () => {
       if (!storeId) return showAlert("Store not found.", "error");
-      setLoadingItems(true);
       setStep(1);
       setSearchQuery("");
       setActiveCategory("All");
 
+      const cacheKey = `ord_pos_cache_${storeId}`;
+      const navType = performance.getEntriesByType?.("navigation")?.[0]?.type;
+      const isReload = navType === "reload" && !reloadHandled;
+      if (isReload) {
+        reloadHandled = true;
+        if ("caches" in window) {
+          caches.delete(IMG_CACHE_NAME).catch(() => {});
+        }
+      }
+
+      let hasCache = false;
+      if (!isReload) {
+        try {
+          const raw = localStorage.getItem(cacheKey);
+          if (raw) {
+            const cached = JSON.parse(raw);
+            if (cached?.ts && Date.now() - cached.ts < CACHE_TTL_MS) {
+              setItemsList(Array.isArray(cached.items) ? cached.items : []);
+              if (cached.store) {
+                setStoreInfo(cached.store);
+                setForm((p) => ({
+                  ...p,
+                  taxPercent: Number(cached.store.defaultTax) || 0,
+                }));
+              }
+              setLoadingItems(false);
+              hasCache = true;
+            }
+          }
+        } catch {
+          // ignore cache read errors
+        }
+      }
+
+      if (!hasCache) setLoadingItems(true);
       try {
         const [itemRes, storeRes] = await Promise.all([
           fetch(`${api}/item/${storeId}`, { credentials: "include" }),
@@ -84,8 +171,9 @@ export default function CreateOrderModal({
         const json = await itemRes.json().catch(() => ({}));
         const storeJson = await storeRes.json().catch(() => ({}));
 
+        let st = null;
         if (storeRes.ok && Array.isArray(storeJson?.data) && storeJson.data[0]) {
-          const st = storeJson.data[0];
+          st = storeJson.data[0];
           setStoreInfo(st);
           setForm((p) => ({
             ...p,
@@ -99,7 +187,17 @@ export default function CreateOrderModal({
           return;
         }
 
-        setItemsList(Array.isArray(json?.data) ? json.data : []);
+        const items = Array.isArray(json?.data) ? json.data : [];
+        setItemsList(items);
+
+        try {
+          localStorage.setItem(
+            cacheKey,
+            JSON.stringify({ items, store: st, ts: Date.now() }),
+          );
+        } catch {
+          // ignore storage quota errors
+        }
       } catch {
         setItemsList([]);
         showAlert("Network error.");
@@ -474,37 +572,87 @@ export default function CreateOrderModal({
                             .includes(searchQuery.trim().toLowerCase())
                       );
                       if (!filtered.length) return null;
+
+                      const subGroups = [];
+                      const subMap = new Map();
+                      for (const it of filtered) {
+                        const subName = it.subCategory?.name || "";
+                        if (!subMap.has(subName)) {
+                          const sg = { subName, items: [] };
+                          subMap.set(subName, sg);
+                          subGroups.push(sg);
+                        }
+                        subMap.get(subName).items.push(it);
+                      }
+
                       return (
                         <div key={g.category} className="ord-pos-cat-group">
                           <div className="ord-pos-cat-title">{g.category}</div>
-                          <div className="ord-pos-grid">
-                            {filtered.map((it) => (
-                              <button
-                                key={it._id}
-                                type="button"
-                                className="ord-pos-tile"
-                                onClick={() => handlePickProduct(it._id)}
-                              >
-                                {it.image && (
-                                  <img
-                                    src={it.image}
-                                    alt={it.name}
-                                    loading="lazy"
-                                    decoding="async"
-                                    className="ord-pos-tile-img"
-                                  />
-                                )}
-                                <div className="ord-pos-tile-info">
-                                  <span className="ord-pos-tile-name">{it.name}</span>
-                                  <span className="ord-pos-tile-price">
-                                    {it.variants?.length > 0
-                                      ? `${it.variants.length} Variants`
-                                      : INR(it.price)}
-                                  </span>
+                          {subGroups.map((sg) => (
+                            <div key={sg.subName || "_default"}>
+                              {sg.subName ? (
+                                <div className="ord-pos-subcat-title">
+                                  {sg.subName}
                                 </div>
-                              </button>
-                            ))}
-                          </div>
+                              ) : null}
+                              <div className="ord-pos-grid">
+                                {sg.items.map((it) => {
+                                  const hasVariants = it.variants?.length > 0;
+                                  const isOutOfStock =
+                                    it.inStock === false ||
+                                    it.isAvailable === false ||
+                                    (hasVariants
+                                      ? it.variants.every(
+                                          (v) =>
+                                            v.inStock === false ||
+                                            (typeof v.stock === "number" &&
+                                              v.stock <= 0),
+                                        )
+                                      : typeof it.stock === "number" &&
+                                        it.stock <= 0);
+
+                                  return (
+                                    <button
+                                      key={it._id}
+                                      type="button"
+                                      disabled={isOutOfStock}
+                                      className={`ord-pos-tile${
+                                        isOutOfStock ? " is-out-of-stock" : ""
+                                      }`}
+                                      onClick={() => {
+                                        if (!isOutOfStock)
+                                          handlePickProduct(it._id);
+                                      }}
+                                    >
+                                      {it.image && (
+                                        <CachedImage
+                                          src={it.image}
+                                          alt={it.name}
+                                          className="ord-pos-tile-img"
+                                        />
+                                      )}
+                                      <div className="ord-pos-tile-info">
+                                        <span className="ord-pos-tile-name">
+                                          {it.name}
+                                        </span>
+                                        <span
+                                          className={`ord-pos-tile-price${
+                                            isOutOfStock ? " is-oos" : ""
+                                          }`}
+                                        >
+                                          {isOutOfStock
+                                            ? "Out of Stock"
+                                            : hasVariants
+                                              ? `${it.variants.length} Variants`
+                                              : INR(it.price)}
+                                        </span>
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
                         </div>
                       );
                     })}

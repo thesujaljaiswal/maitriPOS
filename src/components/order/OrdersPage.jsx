@@ -13,6 +13,217 @@ const INR = (n = 0) =>
     maximumFractionDigits: 0,
   }).format(Number(n || 0));
 
+const getLocalYMD = (d = new Date()) => {
+  const dt = d instanceof Date ? d : new Date(d);
+  if (Number.isNaN(dt.getTime())) return "";
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const day = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+function CustomDatePicker({ value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = React.useRef(null);
+
+  const initialDate = useMemo(() => {
+    if (value) {
+      const [y, m, d] = value.split("-").map(Number);
+      if (y && m && d) return new Date(y, m - 1, d);
+    }
+    return new Date();
+  }, [value]);
+
+  const [viewYear, setViewYear] = useState(initialDate.getFullYear());
+  const [viewMonth, setViewMonth] = useState(initialDate.getMonth());
+
+  useEffect(() => {
+    if (open) {
+      setViewYear(initialDate.getFullYear());
+      setViewMonth(initialDate.getMonth());
+    }
+  }, [open, initialDate]);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    if (open) document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [open]);
+
+  const displayLabel = useMemo(() => {
+    if (!value) return "Select Date";
+    const [y, m, d] = value.split("-");
+    return `${d} - ${m} - ${y}`;
+  }, [value]);
+
+  const days = useMemo(() => {
+    const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const prevMonthDays = new Date(viewYear, viewMonth, 0).getDate();
+    const cells = [];
+
+    for (let i = firstDay - 1; i >= 0; i--) {
+      cells.push({
+        day: prevMonthDays - i,
+        ymd: getLocalYMD(new Date(viewYear, viewMonth - 1, prevMonthDays - i)),
+        outside: true,
+      });
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push({
+        day: d,
+        ymd: getLocalYMD(new Date(viewYear, viewMonth, d)),
+        outside: false,
+      });
+    }
+    const remaining = 42 - cells.length;
+    for (let d = 1; d <= remaining; d++) {
+      cells.push({
+        day: d,
+        ymd: getLocalYMD(new Date(viewYear, viewMonth + 1, d)),
+        outside: true,
+      });
+    }
+    return cells;
+  }, [viewYear, viewMonth]);
+
+  const prevMonth = () => {
+    if (viewMonth === 0) {
+      setViewMonth(11);
+      setViewYear((y) => y - 1);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
+
+  const todayYMD = useMemo(() => getLocalYMD(new Date()), []);
+  const now = useMemo(() => new Date(), []);
+  const isAtMaxMonth =
+    viewYear > now.getFullYear() ||
+    (viewYear === now.getFullYear() && viewMonth >= now.getMonth());
+
+  const nextMonth = () => {
+    if (isAtMaxMonth) return;
+    if (viewMonth === 11) {
+      setViewMonth(0);
+      setViewYear((y) => y + 1);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
+
+  return (
+    <div className="ord-cal-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        className="ord-date-trigger"
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Filter orders by date"
+      >
+        <span>{displayLabel}</span>
+        <span className="ord-cal-icon" aria-hidden="true">
+          📅
+        </span>
+      </button>
+
+      {open && (
+        <div className="ord-cal-popover">
+          <div className="ord-cal-head">
+            <span className="ord-cal-month">
+              {MONTHS[viewMonth]}, {viewYear}
+            </span>
+            <div className="ord-cal-nav">
+              <button type="button" onClick={prevMonth} aria-label="Previous month">
+                ‹
+              </button>
+              <button
+                type="button"
+                onClick={nextMonth}
+                disabled={isAtMaxMonth}
+                aria-label="Next month"
+              >
+                ›
+              </button>
+            </div>
+          </div>
+
+          <div className="ord-cal-weekdays">
+            {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((w) => (
+              <span key={w}>{w}</span>
+            ))}
+          </div>
+
+          <div className="ord-cal-grid">
+            {days.map((c) => {
+              const isSelected = value === c.ymd;
+              const isFuture = c.ymd > todayYMD;
+              return (
+                <button
+                  key={c.ymd}
+                  type="button"
+                  disabled={isFuture}
+                  className={`ord-cal-day${c.outside ? " is-outside" : ""}${
+                    isSelected ? " is-selected" : ""
+                  }${isFuture ? " is-disabled" : ""}`}
+                  onClick={() => {
+                    if (isFuture) return;
+                    onChange(c.ymd);
+                    setOpen(false);
+                  }}
+                >
+                  {c.day}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="ord-cal-foot">
+            <button
+              type="button"
+              onClick={() => {
+                onChange("");
+                setOpen(false);
+              }}
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onChange(getLocalYMD(new Date()));
+                setOpen(false);
+              }}
+            >
+              Today
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const PAGE_SIZE = 10;
+
 export default function OrdersPage() {
   const navigate = useNavigate();
   const api = useMemo(() => import.meta.env.VITE_API_BASE_URL, []);
@@ -25,6 +236,10 @@ export default function OrdersPage() {
   const [isPlanBlocked, setIsPlanBlocked] = useState(false);
   const [updatingPaymentId, setUpdatingPaymentId] = useState("");
   const [toast, setToast] = useState("");
+  const todayYMD = useMemo(() => getLocalYMD(new Date()), []);
+  const [selectedDate, setSelectedDate] = useState(() => getLocalYMD(new Date()));
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const loadMoreRef = React.useRef(null);
 
   const flash = (m) => {
     setToast(m);
@@ -197,6 +412,81 @@ export default function OrdersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const filteredOrders = useMemo(() => {
+    const list = !selectedDate
+      ? orders
+      : orders.filter((o) => {
+          const raw = o.createdAt || o.orderDate || o.date;
+          if (!raw) return false;
+          return getLocalYMD(raw) === selectedDate;
+        });
+
+    return [...list].sort((a, b) => {
+      const da = new Date(a.createdAt || a.orderDate || a.date || 0).getTime();
+      const db = new Date(b.createdAt || b.orderDate || b.date || 0).getTime();
+      return db - da;
+    });
+  }, [orders, selectedDate]);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [selectedDate, orders.length]);
+
+  const visibleOrders = useMemo(
+    () => filteredOrders.slice(0, visibleCount),
+    [filteredOrders, visibleCount],
+  );
+
+  const hasMore = visibleCount < filteredOrders.length;
+
+  useEffect(() => {
+    if (!hasMore) return;
+    const el = loadMoreRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((c) => Math.min(filteredOrders.length, c + PAGE_SIZE));
+        }
+      },
+      { rootMargin: "200px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, filteredOrders.length]);
+
+  const groupedByDate = useMemo(() => {
+    const groups = [];
+    const map = new Map();
+    for (const o of visibleOrders) {
+      const raw = o.createdAt || o.orderDate || o.date;
+      const ymd = raw ? getLocalYMD(raw) : "unknown";
+      if (!map.has(ymd)) {
+        const group = { ymd, items: [] };
+        map.set(ymd, group);
+        groups.push(group);
+      }
+      map.get(ymd).items.push(o);
+    }
+    return groups;
+  }, [visibleOrders]);
+
+  const formatDateHeading = (ymd) => {
+    if (!ymd || ymd === "unknown") return "Other";
+    const [y, m, d] = ymd.split("-").map(Number);
+    const dt = new Date(y, m - 1, d);
+    const label = dt.toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+    if (ymd === todayYMD) return `Today • ${label}`;
+    const yest = new Date();
+    yest.setDate(yest.getDate() - 1);
+    if (ymd === getLocalYMD(yest)) return `Yesterday • ${label}`;
+    return label;
+  };
+
   return (
     <>
       <NavbarLayout />
@@ -228,11 +518,61 @@ export default function OrdersPage() {
           </div>
         </div>
 
+        <div className="ord-filter-bar">
+          <div className="ord-filter-left">
+            <CustomDatePicker
+              value={selectedDate}
+              onChange={(val) => {
+                setSelectedDate(val);
+              }}
+            />
+            {selectedDate !== todayYMD && (
+              <button
+                type="button"
+                className="ord-filter-chip"
+                onClick={() => {
+                  setSelectedDate(todayYMD);
+                }}
+              >
+                Today
+              </button>
+            )}
+            {selectedDate !== "" && (
+              <button
+                type="button"
+                className="ord-filter-chip"
+                onClick={() => {
+                  setSelectedDate("");
+                }}
+              >
+                All Dates
+              </button>
+            )}
+          </div>
+          <div className="ord-filter-count">
+            {filteredOrders.length}{" "}
+            {filteredOrders.length === 1 ? "order" : "orders"}
+          </div>
+        </div>
+
         {loading ? (
           <div className="ord-loading">Loading...</div>
+        ) : filteredOrders.length === 0 ? (
+          <div className="ord-empty">
+            No orders found{selectedDate ? ` for ${selectedDate}` : ""}.
+          </div>
         ) : (
-          <div className="ord-grid">
-            {orders.map((o) => {
+          <>
+            {groupedByDate.map((group) => (
+              <div key={group.ymd} className="ord-date-group">
+                <div className="ord-date-heading">
+                  <span>{formatDateHeading(group.ymd)}</span>
+                  <span className="ord-date-group-count">
+                    {group.items.length}
+                  </span>
+                </div>
+                <div className="ord-grid">
+                  {group.items.map((o) => {
               const isLocked =
                 o.status === "delivered" || o.status === "cancelled";
 
@@ -294,17 +634,14 @@ export default function OrdersPage() {
                     <div className="ord-items-preview">
                       {o.products?.slice(0, 2).map((p, i) => (
                         <div key={i} className="ord-item-row">
-                          <span>
-                            {p.quantity}x {p.name}(
-                            {p.variantName ? (
-                              <span className="ord-variant-pill">
-                                {p.variantName}
-                              </span>
-                            ) : (
-                              <span className="ord-variant-pill">Regular</span>
-                            )}
-                            )
-                          </span>
+                          <div className="ord-item-info">
+                            <span className="ord-item-title">
+                              {p.quantity}x {p.name}
+                            </span>
+                            <span className="ord-variant-pill">
+                              {p.variantName || "Regular"}
+                            </span>
+                          </div>
 
                           <span className="ord-item-price">
                             {INR(
@@ -377,9 +714,28 @@ export default function OrdersPage() {
                     </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+                  );
+                  })}
+                </div>
+              </div>
+            ))}
+
+            {hasMore && (
+              <div ref={loadMoreRef} className="ord-infinite-sentinel">
+                <button
+                  type="button"
+                  className="ord-btn"
+                  onClick={() =>
+                    setVisibleCount((c) =>
+                      Math.min(filteredOrders.length, c + PAGE_SIZE),
+                    )
+                  }
+                >
+                  Load more orders ({filteredOrders.length - visibleCount} left)
+                </button>
+              </div>
+            )}
+          </>
         )}
 
         <CreateOrderModal
